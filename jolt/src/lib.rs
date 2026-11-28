@@ -1,31 +1,41 @@
-use std::{any::Any, collections::HashMap};
+use std::{any::Any, borrow::Cow, collections::HashMap};
 
-type RenderFn = fn(props: HashMap<&'static str, Box<dyn Any>>, ctx: &mut Context) -> Box<dyn Node>;
+pub struct Props(Vec<(Cow<'static, str>, Box<dyn Any>)>);
+
+pub struct Node {
+    properties: Props,
+    children: Vec<Node>,
+}
 
 pub struct Context;
 
-impl Context {
-    pub fn use_state<T>(&mut self, val: T) -> (T) {
-        val
+pub trait Component {
+    fn render(&self, ctx: Context) -> Node;
+}
+
+impl<'a> Component for &'a str
+{
+    fn render(&self, ctx: Context) -> Node {
+        todo!()
     }
 }
 
-pub trait Node {}
-
-pub struct Component {
-    render_fn: RenderFn,
-    ctx: Context,
+impl<T> Component for T where T: Fn(Props, Context) -> Node {
+    fn render(&self, props: Props, ctx: Context) -> Node {
+        self(props, ctx)
+    }
 }
 
-impl Component {
-    pub fn new(render_fn: RenderFn) -> Self {
-        Self {
-            render_fn,
-            ctx: Context,
+struct Div<'a, I>(&'a [I])
+where
+    I: Component;
+
+impl<'a,T> Component for Div<'a,T> where T: Component {
+    fn render(&self, props: Props, ctx: Context) -> Node {
+        for child in self.0 {
+            child.render
         }
-    }
-
-    pub fn render(&mut self) -> Box<dyn Node> {
-        (self.render_fn)(HashMap::new(), &mut self.ctx)
+        todo!()
     }
 }
+

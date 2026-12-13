@@ -31,17 +31,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: public
-spec:
-  gatewayClassName: eg
-  listeners:
-    - name: http
-      protocol: HTTP
-      port: 80
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: Gateway
-metadata:
-  name: private
+  namespace: default
 spec:
   gatewayClassName: eg
   listeners:
@@ -54,7 +44,31 @@ spec:
       tls:
         mode: Terminate
         certificateRefs:
-          - name: selfsigned-tls
+          - name: hattmo-wildcard-tls
+            kind: Secret
+            group: ""
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: private
+  namespace: default
+spec:
+  gatewayClassName: eg
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+    - name: https
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: hattmo-wildcard-tls
             kind: Secret
             group: ""
       allowedRoutes:
@@ -64,32 +78,16 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: selfsigned-cert
-spec:
-  commonName: hattmo.com
-  dnsNames:
-    - longhorn.hattmo.com
-    - argo.hattmo.com
-  secretName: selfsigned-tls
-  issuerRef:
-    name: selfsigned
-    kind: ClusterIssuer
-    group: cert-manager.io
----
-# Test DNS-01 with staging before production issuance and gateway cutover.
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: hattmo-wildcard-staging
+  name: hattmo-wildcard
   namespace: default
 spec:
-  secretName: hattmo-wildcard-staging-tls
+  secretName: hattmo-wildcard-tls
   dnsNames:
     - "*.hattmo.com"
     - hattmo.com
   privateKey:
     rotationPolicy: Always
   issuerRef:
-    name: letsencrypt-staging
+    name: letsencrypt-prod
     kind: ClusterIssuer
     group: cert-manager.io

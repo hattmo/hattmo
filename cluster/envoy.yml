@@ -37,18 +37,6 @@ spec:
     - name: http
       protocol: HTTP
       port: 80
-    - name: https
-      protocol: HTTPS
-      port: 443
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - name: hattmo-wildcard-tls
-            kind: Secret
-            group: ""
-      allowedRoutes:
-        namespaces:
-          from: All
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -66,7 +54,7 @@ spec:
       tls:
         mode: Terminate
         certificateRefs:
-          - name: hattmo-wildcard-tls
+          - name: selfsigned-tls
             kind: Secret
             group: ""
       allowedRoutes:
@@ -76,14 +64,32 @@ spec:
 apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
-  name: hattmo-wildcard-cert
+  name: selfsigned-cert
+spec:
+  commonName: hattmo.com
+  dnsNames:
+    - longhorn.hattmo.com
+    - argo.hattmo.com
+  secretName: selfsigned-tls
+  issuerRef:
+    name: selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Test DNS-01 with staging before production issuance and gateway cutover.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: hattmo-wildcard-staging
   namespace: default
 spec:
-  secretName: hattmo-wildcard-tls
+  secretName: hattmo-wildcard-staging-tls
   dnsNames:
     - "*.hattmo.com"
     - hattmo.com
+  privateKey:
+    rotationPolicy: Always
   issuerRef:
-    name: letsencrypt-prod
+    name: letsencrypt-staging
     kind: ClusterIssuer
     group: cert-manager.io

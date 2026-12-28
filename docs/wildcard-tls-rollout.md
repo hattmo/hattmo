@@ -7,10 +7,10 @@ Argo CD tracks `main` with automatic sync, pruning and self-heal. **Merging this
 ## Prerequisites
 
 - Confirm that the publicly authoritative `hattmo.com` zone is managed by Google Cloud DNS in GCP project `hattmo`. Google Domains nameserver names alone do not prove that. DNS-01 must be able to update the public authoritative zone; if not, configure the actual provider or a delegated challenge zone.
-- Enable the Cloud DNS, Secret Manager, and STS (`sts.googleapis.com`) APIs in GCP project `hattmo` (project number `475650832776`).
+- Enable the Cloud DNS and STS (`sts.googleapis.com`) APIs in GCP project `hattmo` (project number `475650832776`).
 - Configure Workload Identity Federation pool `k0s-pool` and OIDC provider `k0s-provider` with the k0s cluster's OIDC issuer and JWKS.
-- Grant `roles/secretmanager.secretAccessor` (per-secret or project-wide) directly to the ESO Kubernetes ServiceAccount principal `principal://iam.googleapis.com/projects/475650832776/locations/global/workloadIdentityPools/k0s-pool/subject/system:serviceaccount:external-secrets:eso-external-secrets`. ESO authenticates to Google Secret Manager with short-lived projected tokens—no static bootstrap secret is stored in the cluster.
-- Store the `dns01-solver@hattmo.iam.gserviceaccount.com` JSON key in Google Secret Manager as `cert-manager-clouddns-key`; ESO syncs it into `cert-manager/clouddns-dns01-solver-svc-acct` (`key.json`). Other services across namespaces can add their own `ExternalSecret` objects referencing `ClusterSecretStore/gcp-secret-manager`.
+- Grant `roles/dns.admin` (or a least-privilege custom Cloud DNS role) directly to cert-manager's Kubernetes ServiceAccount principal `principal://iam.googleapis.com/projects/475650832776/locations/global/workloadIdentityPools/k0s-pool/subject/system:serviceaccount:cert-manager:cert-manager`.
+- cert-manager mounts a projected ServiceAccount token at `/var/run/secrets/gcp-wif/token` and reads non-secret WIF config from `ConfigMap/cert-manager/cert-manager-gcp-wif-config` via `GOOGLE_APPLICATION_CREDENTIALS`—no GCP service account keys or ESO secrets are required for DNS-01.
 - On a freshly built cluster, ESO and cert-manager CRDs must be installed before their custom resources can sync. A cold-cluster bootstrap has not been verified.
 
 ## Validation after merge

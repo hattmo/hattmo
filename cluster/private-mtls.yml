@@ -36,3 +36,24 @@ spec:
         - group: ""
           kind: Secret
           name: private-client-ca
+---
+# Of the certificates signed by the CA, only allow this exact subject.
+# The subject must contain only a CN. HTTPS listener only, so the port 80
+# redirect keeps working.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: private-client-cn
+  namespace: default
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: private
+      sectionName: https
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: allowed-client-cn
+        action: Allow
+        cel: "connection.mtls && connection.subject_peer_certificate == 'CN=matthew'"

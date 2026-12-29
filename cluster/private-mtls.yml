@@ -1,0 +1,72 @@
+# Private CA that signs client certificates for the private Gateway.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: private-client-ca
+  namespace: default
+spec:
+  isCA: true
+  commonName: hattmo private client CA
+  secretName: private-client-ca
+  duration: 87600h
+  renewBefore: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # Keep the CA key on renewal so issued client certificates stay valid.
+    rotationPolicy: Never
+  issuerRef:
+    name: selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+# Namespaced so only Certificates in default can be signed by this CA.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: private-client-ca
+  namespace: default
+spec:
+  ca:
+    secretName: private-client-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: private-client-matthew
+  namespace: default
+spec:
+  commonName: matthew
+  secretName: private-client-matthew
+  duration: 8760h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - client auth
+  issuerRef:
+    name: private-client-ca
+    kind: Issuer
+    group: cert-manager.io
+---
+# Targets the whole Gateway so every HTTPS listener requires a client certificate.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: private-mtls
+  namespace: default
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: private
+  tls:
+    clientValidation:
+      mode: RequireAndVerify
+      caCertificateRefs:
+        - group: ""
+          kind: Secret
+          name: private-client-ca

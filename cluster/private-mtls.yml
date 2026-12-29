@@ -37,23 +37,73 @@ spec:
           kind: Secret
           name: private-client-ca
 ---
-# Of the certificates signed by the CA, only allow this exact subject.
-# The subject must contain only a CN. HTTPS listener only, so the port 80
-# redirect keeps working.
+# Deny by default. The listener policies below override this, so HTTPS stays
+# blocked if the generated CN policy is missing.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: private-client-cn
+  name: private-default-deny
   namespace: default
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: private
-      sectionName: https
   authorization:
     defaultAction: Deny
-    rules:
-      - name: allowed-client-cn
-        action: Allow
-        cel: "connection.mtls && connection.subject_peer_certificate == 'CN=matthew'"
+---
+# Port 80 cannot use mTLS and only serves the HTTPS redirect.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: private-http-redirect
+  namespace: default
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: private
+      sectionName: http
+  authorization:
+    defaultAction: Allow
+---
+# ESO generates the HTTPS SecurityPolicy from the CN stored in Secret Manager.
+# The client certificate subject must contain only that CN.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: private-client-cn
+  namespace: default
+spec:
+  refreshInterval: 5m
+  secretStoreRef:
+    name: gcp-secret-manager
+    kind: ClusterSecretStore
+  target:
+    name: private-client-cn
+    creationPolicy: Owner
+    manifest:
+      apiVersion: gateway.envoyproxy.io/v1alpha1
+      kind: SecurityPolicy
+    template:
+      engineVersion: v2
+      templateFrom:
+        - target: spec
+          literal: |
+            {{- $cn := trim .cn }}
+            {{- if not (regexMatch "^[A-Za-z0-9 ._@-]+$" $cn) }}{{ fail "invalid client CN" }}{{ end }}
+            targetRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: private
+                sectionName: https
+            authorization:
+              defaultAction: Deny
+              rules:
+                - name: allowed-client-cn
+                  action: Allow
+                  cel: "connection.mtls && connection.subject_peer_certificate == 'CN={{ $cn }}'"
+  data:
+    - secretKey: cn
+      remoteRef:
+        key: private-gateway-allowed-cn
